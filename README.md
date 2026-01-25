@@ -94,21 +94,65 @@ Note: For internet exposure, terminate TLS via a reverse proxy (Nginx/Traefik) a
 - Backup `auth/htpasswd` and `data/` regularly.
 
 ## Maintenance & Operations
-- Change a user’s password: re-run `registry-user.create.sh <username>` and enter a new password.
-- Delete an image (Registry API):
-  - Get manifest digest:
-    ```bash
-    curl -I -u user:pass \
-      -H "Accept: application/vnd.docker.distribution.manifest.v2+json" \
-      http://localhost:5000/v2/<name>/manifests/<tag>
-    # Look for Docker-Content-Digest: sha256:...
-    ```
-  - Delete the manifest:
-    ```bash
-    curl -X DELETE -u user:pass \
-      http://localhost:5000/v2/<name>/manifests/<digest>
-    ```
-  - Garbage collect (optional, requires a config file and downtime): run `registry garbage-collect` inside a custom container setup.
+
+### Change a User's Password
+Re-run the create script with the same username:
+```bash
+bash ./registry-user.create.sh <username>
+# Enter the new password when prompted
+```
+
+### Clean Up Images
+
+#### Delete a Specific Tag
+1. Get the manifest digest:
+   ```bash
+   curl -I -u user:pass \
+     -H "Accept: application/vnd.docker.distribution.manifest.v2+json" \
+     http://localhost:5000/v2/<repository>/manifests/<tag>
+   # Look for Docker-Content-Digest: sha256:...
+   ```
+2. Delete the manifest:
+   ```bash
+   curl -X DELETE -u user:pass \
+     http://localhost:5000/v2/<repository>/manifests/<sha256:digest>
+   ```
+
+#### Delete All Tags in a Repository (Project)
+1. List all tags:
+   ```bash
+   curl -u user:pass http://localhost:5000/v2/<repository>/tags/list
+   ```
+2. For each tag, get its digest and delete (loop):
+   ```bash
+   for tag in $(curl -s -u user:pass http://localhost:5000/v2/<repository>/tags/list | jq -r '.tags[]'); do
+     digest=$(curl -sI -u user:pass \
+       -H "Accept: application/vnd.docker.distribution.manifest.v2+json" \
+       http://localhost:5000/v2/<repository>/manifests/$tag | \
+       grep -i Docker-Content-Digest | awk '{print $2}' | tr -d '\r')
+     curl -X DELETE -u user:pass \
+       http://localhost:5000/v2/<repository>/manifests/$digest
+     echo "Deleted $tag ($digest)"
+   done
+   ```
+
+#### Free Disk Space (Garbage Collection)
+Deleting manifests marks blobs for removal but doesn't free disk space immediately. Run garbage collection:
+```bash
+docker compose stop
+docker run --rm -v "$(pwd)/data:/var/lib/registry" \
+  registry:2 garbage-collect /etc/docker/registry/config.yml
+docker compose up -d
+```
+Note: GC requires the registry to be offline.
+
+#### Delete All Images (Full Cleanup)
+Stop the registry and remove the data volume:
+```bash
+docker compose down
+rm -rf ./data/*
+docker compose up -d
+```
 
 ## Troubleshooting
 - 401 Unauthorized on `/v2/`:
