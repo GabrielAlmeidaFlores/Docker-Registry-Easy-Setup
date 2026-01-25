@@ -1,6 +1,6 @@
 # Docker Registry — Easy Setup
 
-A minimal, secure-by-default Docker Registry with htpasswd authentication, managed by Docker Compose and simple helper scripts.
+A turnkey solution for running a private Docker Registry with authentication, secure defaults, and straightforward user management. Deploy in minutes with Docker Compose, manage users via simple bash scripts, and maintain full control over your container images. Perfect for development teams, labs, and internal infrastructure that need a self-hosted registry without complexity.
 
 ## Overview
 - Private registry running `registry:2`.
